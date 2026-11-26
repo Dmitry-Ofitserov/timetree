@@ -1,0 +1,585 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Timetree</title>
+<link rel="stylesheet" href="css/base.css?v=1">
+<link rel="stylesheet" href="css/app.css?v=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+</head>
+<body>
+<x-dc>
+
+<div data-tab="{{tab}}" style="box-sizing: border-box; width: 100%; height: 100vh; min-height: 560px; display: flex; flex-direction: column; overflow: hidden; background: #0D0A14; color: #EAE4F7; font-family: 'IBM Plex Sans', system-ui, sans-serif">
+
+<!-- day map: the timeline range from Settings, split into two bands -->
+<div id="strip" style="position: relative; flex: none; z-index: 30; background: #000000">
+<div style="overflow-x: auto">
+<div role="img" aria-label="{{mapLabel}}" style="min-width: {{mapMin}}px">
+<div id="band-0" onMouseMove="{{hoverA}}" onMouseLeave="{{hoverOut}}" onClick="{{clickA}}" style="cursor: pointer; display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, auto); grid-template-columns: repeat({{cols}}, minmax(0, 1fr))">
+<sc-for list="{{cellsA}}" as="c" hint-placeholder-count="1099">
+<div style="aspect-ratio: 1 / 1; background: {{c.bg}}; box-shadow: {{c.shadow}}; transform: {{c.tf}}; z-index: {{c.z}}"></div>
+</sc-for>
+</div>
+<sc-if value="{{twoRows}}" hint-placeholder-val="{{ true }}">
+<div id="band-1" onMouseMove="{{hoverB}}" onMouseLeave="{{hoverOut}}" onClick="{{clickB}}" style="cursor: pointer; display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, auto); grid-template-columns: repeat({{cols}}, minmax(0, 1fr))">
+<sc-for list="{{cellsB}}" as="c" hint-placeholder-count="1099">
+<div style="aspect-ratio: 1 / 1; background: {{c.bg}}; box-shadow: {{c.shadow}}; transform: {{c.tf}}; z-index: {{c.z}}"></div>
+</sc-for>
+</div>
+</sc-if>
+</div>
+</div>
+<div id="tip" style="display: none; position: absolute; top: 8px; left: 8px; width: 420px; max-width: calc(100% - 16px); box-sizing: border-box; flex-direction: column; background: #3A3751; border: 2px solid #8F8DC4; border-radius: 14px; box-shadow: inset 0 -2px 0 0 #6D6A9E; pointer-events: none; z-index: 40; color: #EDEBFA">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px 10px 14px; border-bottom: 1px solid #5A5780">
+<span id="tip-date" style="padding: 5px 12px; border-radius: 8px; background: #4A4766; font-size: 14px; font-weight: 500; white-space: nowrap"></span>
+<span style="display: flex; align-items: center; gap: 28px; font-size: 12px; white-space: nowrap">
+<span style="display: flex; align-items: center; gap: 6px">hours:<span id="tip-h" style="min-width: 18px; padding: 2px 6px; box-sizing: border-box; text-align: center; border-radius: 6px; background: #7A4B00; border: 1px solid #D9A21B; color: #FFC83D; font-weight: 600"></span></span>
+<span style="display: flex; align-items: center; gap: 6px">effective:<span id="tip-e" style="min-width: 18px; padding: 2px 6px; box-sizing: border-box; text-align: center; border-radius: 6px; background: #7A4B00; border: 1px solid #D9A21B; color: #FFC83D; font-weight: 600"></span></span>
+</span>
+</div>
+<div style="padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 8px">
+<div id="tip-empty" style="display: none; padding: 8px 4px; font-size: 12px; color: #C9C6E6">No tracked time on this day</div>
+<div id="tc0" style="display: none; position: relative; overflow: hidden; box-sizing: border-box; min-height: 64px; border-radius: 12px; background: #15101F">
+<span id="tc0-b" style="position: absolute; left: 0; top: 0; bottom: 0"></span>
+<span id="tc0-o" style="position: absolute; top: 0; bottom: 0"></span>
+<span style="position: relative; display: flex; flex-direction: column; gap: 5px; padding: 9px 12px 10px">
+<span id="tc0-m" style="display: flex; align-items: baseline; gap: 6px; min-width: 0; width: 100%; font-size: 12px; white-space: nowrap">
+<span id="tc0-d" style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace"></span>
+<span id="tc0-s" style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace"></span>
+<span id="tc0-e" style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace"></span>
+<span id="tc0-g" style="min-width: 0; overflow: hidden; text-overflow: ellipsis"></span>
+</span>
+<span id="tc0-n" style="font-size: 14px; font-weight: 500; line-height: 1.25; color: #FFFFFF; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden"></span>
+</span>
+</div>
+<div id="tc1" style="display: none; position: relative; overflow: hidden; box-sizing: border-box; min-height: 64px; border-radius: 12px; background: #15101F">
+<span id="tc1-b" style="position: absolute; left: 0; top: 0; bottom: 0"></span>
+<span id="tc1-o" style="position: absolute; top: 0; bottom: 0"></span>
+<span style="position: relative; display: flex; flex-direction: column; gap: 5px; padding: 9px 12px 10px">
+<span id="tc1-m" style="display: flex; align-items: baseline; gap: 6px; min-width: 0; width: 100%; font-size: 12px; white-space: nowrap">
+<span id="tc1-d" style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace"></span>
+<span id="tc1-s" style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace"></span>
+<span id="tc1-e" style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace"></span>
+<span id="tc1-g" style="min-width: 0; overflow: hidden; text-overflow: ellipsis"></span>
+</span>
+<span id="tc1-n" style="font-size: 14px; font-weight: 500; line-height: 1.25; color: #FFFFFF; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden"></span>
+</span>
+</div>
+<div id="tc2" style="display: none; position: relative; overflow: hidden; box-sizing: border-box; min-height: 64px; border-radius: 12px; background: #15101F">
+<span id="tc2-b" style="position: absolute; left: 0; top: 0; bottom: 0"></span>
+<span id="tc2-o" style="position: absolute; top: 0; bottom: 0"></span>
+<span style="position: relative; display: flex; flex-direction: column; gap: 5px; padding: 9px 12px 10px">
+<span id="tc2-m" style="display: flex; align-items: baseline; gap: 6px; min-width: 0; width: 100%; font-size: 12px; white-space: nowrap">
+<span id="tc2-d" style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace"></span>
+<span id="tc2-s" style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace"></span>
+<span id="tc2-e" style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace"></span>
+<span id="tc2-g" style="min-width: 0; overflow: hidden; text-overflow: ellipsis"></span>
+</span>
+<span id="tc2-n" style="font-size: 14px; font-weight: 500; line-height: 1.25; color: #FFFFFF; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden"></span>
+</span>
+</div>
+<div id="tc3" style="display: none; position: relative; overflow: hidden; box-sizing: border-box; min-height: 64px; border-radius: 12px; background: #15101F">
+<span id="tc3-b" style="position: absolute; left: 0; top: 0; bottom: 0"></span>
+<span id="tc3-o" style="position: absolute; top: 0; bottom: 0"></span>
+<span style="position: relative; display: flex; flex-direction: column; gap: 5px; padding: 9px 12px 10px">
+<span id="tc3-m" style="display: flex; align-items: baseline; gap: 6px; min-width: 0; width: 100%; font-size: 12px; white-space: nowrap">
+<span id="tc3-d" style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace"></span>
+<span id="tc3-s" style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace"></span>
+<span id="tc3-e" style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace"></span>
+<span id="tc3-g" style="min-width: 0; overflow: hidden; text-overflow: ellipsis"></span>
+</span>
+<span id="tc3-n" style="font-size: 14px; font-weight: 500; line-height: 1.25; color: #FFFFFF; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden"></span>
+</span>
+</div>
+<div id="tip-more" style="display: none; padding: 0 4px; font-size: 12px; color: #C9C6E6"></div>
+</div>
+</div>
+<div id="hl" style="display: none; position: absolute; left: 0; top: 0; width: 0; height: 0; box-sizing: border-box; border: 1px solid #FFFFFF; pointer-events: none; z-index: 35"></div>
+</div>
+
+<!-- phone tabs -->
+<div class="tabs" style="box-sizing: border-box; padding: 12px 16px 0; gap: 8px">
+<button type="button" onClick="{{showTodo}}" style="flex: 1 1 0; min-height: 44px; border-radius: 10px; border: 1px solid #2A2140; background: {{tabTodoBg}}; color: {{tabTodoColor}}; font: 600 14px 'IBM Plex Sans', system-ui, sans-serif">To do · {{todoCount}}</button>
+<button type="button" onClick="{{showBoard}}" style="flex: 1 1 0; min-height: 44px; border-radius: 10px; border: 1px solid #2A2140; background: {{tabBoardBg}}; color: {{tabBoardColor}}; font: 600 14px 'IBM Plex Sans', system-ui, sans-serif">Board</button>
+<button type="button" onClick="{{showDays}}" style="flex: 1 1 0; min-height: 44px; border-radius: 10px; border: 1px solid #2A2140; background: {{tabDaysBg}}; color: {{tabDaysColor}}; font: 600 14px 'IBM Plex Sans', system-ui, sans-serif">Entries</button>
+<button type="button" onClick="{{showSettings}}" aria-label="Settings" style="flex: none; width: 48px; min-height: 44px; border-radius: 10px; border: 1px solid #2A2140; background: {{tabSetBg}}; color: {{tabSetColor}}; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg></button>
+</div>
+
+<sc-if value="{{focusOn}}" hint-placeholder-val="{{ false }}">
+<div class="chip-phone" style="align-items: center; gap: 8px; min-width: 0; height: 32px; box-sizing: border-box; padding: 0 4px 0 12px; border-radius: 16px; border: 1px solid {{focusBorder}}; background: #15101F; font-size: 12px; color: #C9C6E6">
+<span style="flex: none">Showing only</span>
+<span style="flex: none; width: 8px; height: 8px; border-radius: 2px; background: {{focusColor}}"></span>
+<span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: #FFFFFF">{{focusLabel}}</span>
+<button type="button" aria-label="Show everything again" onClick="{{clearFocus}}" style="flex: none; width: 28px; height: 28px; border: 0; border-radius: 16px; background: transparent; color: #B7AAD6; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+</div>
+</sc-if>
+
+<div class="topbar">
+<div class="lbl" style="flex: none; width: 360px; margin: 0; min-height: 32px; justify-content: space-between; gap: 8px"><span>To do · {{todoCount}}</span><button type="button" class="tbtn" aria-label="Undo the last change" onClick="{{doUndo}}" style="opacity: {{undoOp}}; text-transform: none; letter-spacing: 0"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3L2.5 6.5 6 10M3 6.5h6.5a4 4 0 010 8H7"/></svg>Undo</button></div>
+<div class="dsw" style="margin: 0">
+<button type="button" onClick="{{showBoard}}" style="height: 30px; padding: 0 14px; border-radius: 8px; border: 1px solid #3A2D5E; background: {{swBoardBg}}; color: {{swBoardColor}}; font: 600 12px 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer">Board</button>
+<button type="button" onClick="{{showDays}}" style="height: 30px; padding: 0 14px; border-radius: 8px; border: 1px solid #3A2D5E; background: {{swDaysBg}}; color: {{swDaysColor}}; font: 600 12px 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer">Entries</button>
+<button type="button" onClick="{{showSettings}}" style="height: 30px; padding: 0 14px; border-radius: 8px; border: 1px solid #3A2D5E; background: {{swSetBg}}; color: {{swSetColor}}; font: 600 12px 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer">Settings</button>
+</div>
+<sc-if value="{{focusOn}}" hint-placeholder-val="{{ false }}">
+<div class="chip-desk" style="min-width: 0; display: flex; align-items: center; gap: 8px; min-width: 0; height: 28px; box-sizing: border-box; padding: 0 4px 0 12px; border-radius: 14px; border: 1px solid {{focusBorder}}; background: #15101F; font-size: 12px; color: #C9C6E6">
+<span style="flex: none">Showing only</span>
+<span style="flex: none; width: 8px; height: 8px; border-radius: 2px; background: {{focusColor}}"></span>
+<span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: #FFFFFF">{{focusLabel}}</span>
+<button type="button" aria-label="Show everything again" onClick="{{clearFocus}}" style="flex: none; width: 24px; height: 24px; border: 0; border-radius: 14px; background: transparent; color: #B7AAD6; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+</div>
+</sc-if>
+<sc-if value="{{timerOn}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; height: 32px; box-sizing: border-box; padding: 0 3px 0 12px; border-radius: 16px; border: 1.5px solid #F0B429; background: #1C1608">
+<span style="flex: none; width: 8px; height: 8px; border-radius: 4px; background: #F0B429; animation: pulse 1.6s ease-in-out infinite"></span>
+<button type="button" onClick="{{timerOpen}}" aria-label="Open the history of the running task" style="min-width: 0; max-width: 280px; border: 0; background: transparent; padding: 0; cursor: pointer; color: #FFFFFF; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 13px 'IBM Plex Sans', system-ui, sans-serif">{{timerName}}</button>
+<span data-live="0" style="flex: none; font: 500 13px 'IBM Plex Mono', ui-monospace, monospace; color: #F0B429">{{timerClock}}</span>
+<button type="button" onClick="{{timerStop}}" style="flex: none; height: 28px; padding: 0 12px; border-radius: 14px; border: 0; background: #F0B429; color: #1C1608; font: 600 12px 'IBM Plex Sans', system-ui, sans-serif; cursor: pointer">Stop</button>
+<button type="button" onClick="{{timerFinish}}" style="flex: none; height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid #8A6A1C; background: transparent; color: #F0B429; font: 500 12px 'IBM Plex Sans', system-ui, sans-serif; cursor: pointer">Stop and finish</button>
+</div>
+</sc-if>
+<div style="flex: 1 1 0; min-width: 0"></div>
+<sc-if value="{{offline}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; color: #FFC83D">Not syncing</span></sc-if>
+<input class="srch" type="search" placeholder="Search tasks" aria-label="Search tasks, groups and entries" onInput="{{onSearch}}">
+<button type="button" class="tbtn" onClick="{{newTaskBtn}}"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Task</button>
+<button type="button" class="tbtn" onClick="{{newGroupBtn}}"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Group</button>
+<button type="button" class="tbtn undo-phone" aria-label="Undo the last change" onClick="{{doUndo}}" style="opacity: {{undoOp}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3L2.5 6.5 6 10M3 6.5h6.5a4 4 0 010 8H7"/></svg>Undo</button>
+</div>
+
+<div class="main">
+
+<!-- to do: one column on desktop, two on phone -->
+<div class="pane-todo">
+<div class="todo-scroll">
+<div class="todo-grid">
+<sc-for list="{{todo}}" as="c" hint-placeholder-count="13">
+<div style="position: relative; overflow: hidden; box-sizing: border-box; min-width: 0; min-height: 64px; border-radius: 12px; background: {{c.bg}}; border: {{c.border}}; box-shadow: {{c.glow}}">
+<span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{c.baseW}}; background: {{c.fill}}"></span>
+<span style="position: absolute; top: 0; bottom: 0; left: {{c.baseW}}; width: {{c.overW}}; background: {{c.overBg}}; border-left: {{c.overEdge}}"></span>
+<button type="button" aria-label="{{c.label}}" onClick="{{c.open}}" style="position: relative; display: block; width: 100%; box-sizing: border-box; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: #EAE4F7; font-family: 'IBM Plex Sans', system-ui, sans-serif">
+<span style="display: flex; flex-direction: column; gap: 5px; padding: 9px 76px 10px 12px">
+<span style="display: flex; align-items: baseline; gap: 6px; min-width: 0; width: 100%; font-size: 12px; color: {{c.metaColor}}; white-space: nowrap">
+<span data-live="{{c.live}}" style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace; color: {{c.timeColor}}">{{c.time}}</span>
+<span style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace">{{c.date}}</span>
+<span style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace; color: {{c.effColor}}; font-weight: {{c.effWeight}}">{{c.eff}}</span>
+<span style="min-width: 0; overflow: hidden; text-overflow: ellipsis">{{c.group}}</span>
+</span>
+<span style="font-size: 14px; font-weight: 500; line-height: 1.25; color: #FFFFFF; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{c.name}}</span>
+</span>
+</button>
+<span style="position: absolute; top: 6px; right: 6px; display: flex; gap: 4px">
+<button type="button" aria-label="{{c.editLabel}}" onClick="{{c.edit}}" style="width: 30px; height: 30px; border: 0; border-radius: 15px; background: rgba(255,255,255,0.07); color: #CFC6E8; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5l.7-3L10.6 3a1.4 1.4 0 012 2l-7.4 7.4-2.7 1.1z"/></svg></button>
+<button type="button" aria-label="{{c.playLabel}}" onClick="{{c.play}}" style="width: 30px; height: 30px; border: 0; border-radius: 15px; background: {{c.playBg}}; color: {{c.playColor}}; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="{{c.playPath}}"/></svg></button>
+</span>
+</div>
+</sc-for>
+<sc-if value="{{todoEmpty}}" hint-placeholder-val="{{ false }}"><div style="padding: 20px 4px; font-size: 13px; line-height: 1.5; color: #9E93BD">{{todoEmptyText}}</div></sc-if>
+</div>
+</div>
+</div>
+
+<!-- board -->
+<div class="pane-board">
+<div class="board-wrap">
+<div id="board-vp" class="board-scroll" onMouseMove="{{vpEdge}}" onMouseLeave="{{vpEdgeOut}}" onPointerDown="{{vpDown}}" onPointerMove="{{vpMove}}" onPointerUp="{{vpUp}}" onPointerCancel="{{vpUp}}" onClickCapture="{{clickGuard}}">
+<div id="board-layer" style="position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: {{layerTransform}}; width: {{boardW}}px; height: {{boardH}}px">
+
+<sc-for list="{{boxes}}" as="b" hint-placeholder-count="14">
+<div id="gb-{{b.id}}" data-anc="{{b.anc}}" style="position: absolute; left: {{b.left}}px; top: {{b.top}}px; width: {{b.w}}px; height: {{b.h}}px; box-sizing: border-box; background: {{b.bg}}; border: 1.5px solid {{b.border}}; border-radius: {{b.radius}}px; opacity: {{b.dim}}">
+<div style="height: 72px; box-sizing: border-box; padding: 6px 4px 0 4px; display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; align-items: center; gap: 2px; height: 28px; min-width: 0">
+<button type="button" class="grip" aria-label="Move {{b.name}}" onPointerDown="{{b.gdown}}" style="flex: none; width: 24px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: {{b.hoursColor}}; padding: 0; display: flex; align-items: center; justify-content: center"><svg width="12" height="14" viewBox="0 0 12 14" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="3" r="1.4"/><circle cx="8.5" cy="3" r="1.4"/><circle cx="3.5" cy="7" r="1.4"/><circle cx="8.5" cy="7" r="1.4"/><circle cx="3.5" cy="11" r="1.4"/><circle cx="8.5" cy="11" r="1.4"/></svg></button>
+<button type="button" aria-label="Change the colour of {{b.name}}" onClick="{{b.pick}}" style="flex: none; width: 20px; height: 24px; border: 0; background: transparent; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer"><span style="width: 12px; height: 12px; border-radius: 6px; background: {{b.dot}}; border: 1.5px solid rgba(255,255,255,0.75); box-sizing: border-box"></span></button>
+<span style="flex: 1 1 0; min-width: 0; margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 400 10px/12px 'IBM Plex Mono', ui-monospace, monospace; color: {{b.hoursColor}}">{{b.meta}}</span>
+<button type="button" aria-label="{{b.addLabel}}" onClick="{{b.add}}" style="flex: none; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: {{b.plus}}; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
+<button type="button" aria-label="{{b.editLabel}}" onClick="{{b.edit}}" style="flex: none; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: {{b.plus}}; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5l.7-3L10.6 3a1.4 1.4 0 012 2l-7.4 7.4-2.7 1.1z"/></svg></button>
+</div>
+<span onClick="{{b.open}}" style="cursor: pointer; min-width: 0; padding: 0 8px 0 8px; font-size: {{b.nameSize}}px; font-weight: 600; line-height: 1.2; color: {{b.nameColor}}; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{b.name}}</span>
+</div>
+<div class="rh" aria-hidden="true" onPointerDown="{{b.rdown}}"></div>
+</div>
+</sc-for>
+
+<sc-for list="{{cards}}" as="k" hint-placeholder-count="40">
+<div data-anc="{{k.anc}}" style="position: absolute; left: {{k.left}}px; top: {{k.top}}px; width: 220px; height: 55px; box-sizing: border-box; border-radius: 8px; overflow: hidden; background: {{k.bg}}; border: {{k.border}}; box-shadow: {{k.glow}}; opacity: {{k.dim}}">
+<span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{k.baseW}}; background: {{k.fill}}"></span>
+<span style="position: absolute; top: 0; bottom: 0; left: {{k.baseW}}; width: {{k.overW}}; background: {{k.overBg}}; border-left: {{k.overEdge}}"></span>
+<button type="button" aria-label="{{k.label}}" onClick="{{k.open}}" style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: #FFFFFF">
+<span style="position: relative; height: 100%; box-sizing: border-box; padding: 0 30px 0 8px; display: flex; flex-direction: column; justify-content: center; gap: 3px">
+<span style="display: block; white-space: nowrap; overflow: hidden; font: 400 9px/1.2 'IBM Plex Mono', ui-monospace, monospace; color: {{k.metaColor}}"><span data-live="{{k.live}}" style="color: {{k.timeColor}}">{{k.time}}</span><span>{{k.mid}}</span><span style="color: {{k.effColor}}; font-weight: {{k.effWeight}}">{{k.eff}}</span></span>
+<span style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font: 500 10px/1.25 'IBM Plex Sans', system-ui, sans-serif">{{k.name}}</span>
+</span>
+</button>
+<sc-if value="{{k.canPlay}}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="{{k.playLabel}}" onClick="{{k.play}}" style="position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border: 0; border-radius: 11px; background: rgba(0,0,0,0.35); color: {{k.playColor}}; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="{{k.playPath}}"/></svg></button></sc-if>
+</div>
+</sc-for>
+
+<sc-for list="{{pickers}}" as="p" hint-placeholder-count="0">
+<div style="position: absolute; left: {{p.left}}px; top: {{p.top}}px; width: 240px; height: {{p.h}}px; box-sizing: border-box; padding: 10px 12px 12px; border-radius: 12px; background: #1B1530; border: 1.5px solid #8F8DC4; z-index: 5; display: flex; flex-direction: column; gap: 10px; cursor: default">
+<span style="height: 16px; font-size: 12px; line-height: 16px; color: #C9C6E6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Colour of {{p.name}}</span>
+<div style="flex: none; height: 128px"></div>
+<sc-if value="{{p.canInherit}}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{p.inherit}}" style="height: 34px; border-radius: 8px; background: transparent; color: #EAE4F7; cursor: pointer; font: 500 12px 'IBM Plex Sans', system-ui, sans-serif; border: {{p.inhBorder}}">Same as the parent group</button>
+</sc-if>
+</div>
+</sc-for>
+<sc-for list="{{swatches}}" as="w" hint-placeholder-count="0">
+<button type="button" aria-label="{{w.n}}" onClick="{{w.k}}" style="position: absolute; left: {{w.left}}px; top: {{w.top}}px; width: 18px; height: 18px; box-sizing: border-box; border-radius: 9px; padding: 0; cursor: pointer; z-index: 6; background: {{w.c}}; border: {{w.b}}"></button>
+</sc-for>
+
+</div>
+</div>
+
+<sc-if value="{{boardEmpty}}" hint-placeholder-val="{{ false }}"><div style="position: absolute; left: 24px; top: 24px; right: 24px; font-size: 14px; line-height: 1.5; color: #9E93BD">No groups yet. Press + Group to make the first one, then add tasks to it.</div></sc-if>
+<div style="position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; background: #15101F; border: 1px solid #2A2140; border-radius: 12px; overflow: hidden">
+<button type="button" aria-label="Zoom out" onClick="{{zoomOut}}" style="width: 44px; height: 44px; border: 0; background: transparent; color: #EAE4F7; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer">
+<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 8h10"/></svg>
+</button>
+<button type="button" aria-label="Fit the whole board" onClick="{{zoomFit}}" style="min-width: 64px; height: 44px; border: 0; border-left: 1px solid #2A2140; border-right: 1px solid #2A2140; background: transparent; color: #EAE4F7; font: 500 13px 'IBM Plex Mono', ui-monospace, monospace; padding: 0 8px; cursor: pointer"><span id="zoom-label"></span></button>
+<button type="button" aria-label="Zoom in" onClick="{{zoomIn}}" style="width: 44px; height: 44px; border: 0; background: transparent; color: #EAE4F7; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer">
+<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+</button>
+</div>
+</div>
+</div>
+
+<!-- days: every day in detail, and the history of one task -->
+<div class="pane-days">
+<div style="position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; border: 1.5px solid #5B4A9A; border-radius: 14px; background: #0A0710; overflow: hidden">
+
+<sc-if value="{{dayMode}}" hint-placeholder-val="{{ true }}">
+<div style="flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 12px 14px; border-bottom: 1px solid #2A2140">
+<div style="flex: none; display: flex; border: 1px solid #3A2D5E; border-radius: 10px; overflow: hidden">
+<sc-for list="{{perKinds}}" as="k" hint-placeholder-count="5">
+<button type="button" onClick="{{k.pick}}" style="height: 38px; padding: 0 12px; border: 0; background: {{k.bg}}; color: {{k.color}}; font: 500 13px 'IBM Plex Sans', system-ui, sans-serif; cursor: pointer">{{k.label}}</button>
+</sc-for>
+</div>
+<sc-if value="{{pNav}}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="Previous" onClick="{{dayPrev}}" style="flex: none; width: 40px; height: 40px; border: 1px solid #3A2D5E; border-radius: 10px; background: #15101F; color: #EAE4F7; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button></sc-if>
+<sc-if value="{{isDayP}}" hint-placeholder-val="{{ true }}">
+<input type="date" aria-label="Pick a day" value="{{dateValue}}" min="{{rangeMin}}" max="{{rangeMax}}" onChange="{{dayInput}}" style="height: 40px; box-sizing: border-box; padding: 0 10px; border-radius: 10px; border: 1px solid #3A2D5E; background: #15101F; color: #EAE4F7; font: 500 13px 'IBM Plex Mono', ui-monospace, monospace">
+</sc-if>
+<sc-if value="{{pLabelOn}}" hint-placeholder-val="{{ false }}">
+<span style="min-width: 120px; text-align: center; font-size: 14px; font-weight: 500; color: #EAE4F7; white-space: nowrap">{{pLabel}}</span>
+</sc-if>
+<sc-if value="{{pNav}}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="Next" onClick="{{dayNext}}" style="flex: none; width: 40px; height: 40px; border: 1px solid #3A2D5E; border-radius: 10px; background: #15101F; color: #EAE4F7; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button></sc-if>
+<sc-if value="{{pCustom}}" hint-placeholder-val="{{ false }}">
+<div style="flex: none; display: flex; align-items: center; gap: 8px; color: #9E93BD; font-size: 13px">
+<input type="date" aria-label="First day" value="{{pFromValue}}" min="{{rangeMin}}" max="{{rangeMax}}" onChange="{{pFromInput}}" style="height: 40px; box-sizing: border-box; padding: 0 10px; border-radius: 10px; border: 1px solid #3A2D5E; background: #15101F; color: #EAE4F7; font: 500 13px 'IBM Plex Mono', ui-monospace, monospace">
+<span>to</span>
+<input type="date" aria-label="Last day" value="{{pToValue}}" min="{{rangeMin}}" max="{{rangeMax}}" onChange="{{pToInput}}" style="height: 40px; box-sizing: border-box; padding: 0 10px; border-radius: 10px; border: 1px solid #3A2D5E; background: #15101F; color: #EAE4F7; font: 500 13px 'IBM Plex Mono', ui-monospace, monospace">
+<button type="button" onClick="{{pAll}}" aria-label="{{pAllLabel}}" style="height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #8A6A1C; background: #1C1608; color: #FFD54A; font: 600 13px 'IBM Plex Sans', system-ui, sans-serif; cursor: pointer">All</button>
+</div>
+</sc-if>
+<span style="flex: 1 1 100px; min-width: 0; font-size: 14px; font-weight: 500; color: #EAE4F7">{{dayLabel}}</span>
+<span style="display: flex; align-items: center; gap: 18px; font-size: 12px; white-space: nowrap; color: #C9C6E6">
+<span style="display: flex; align-items: center; gap: 6px">hours:<span style="min-width: 18px; padding: 2px 6px; box-sizing: border-box; text-align: center; border-radius: 6px; background: #7A4B00; border: 1px solid #D9A21B; color: #FFC83D; font-weight: 600">{{dayH}}</span></span>
+<span style="display: flex; align-items: center; gap: 6px">effective:<span style="min-width: 18px; padding: 2px 6px; box-sizing: border-box; text-align: center; border-radius: 6px; background: #7A4B00; border: 1px solid #D9A21B; color: #FFC83D; font-weight: 600">{{dayE}}</span></span>
+<sc-if value="{{isPeriod}}" hint-placeholder-val="{{ false }}">
+<span style="display: flex; align-items: center; gap: 6px">active days:<span style="min-width: 18px; padding: 2px 6px; box-sizing: border-box; text-align: center; border-radius: 6px; background: #7A4B00; border: 1px solid #D9A21B; color: #FFC83D; font-weight: 600">{{pDays}}</span></span>
+</sc-if>
+</span>
+</div>
+</sc-if>
+
+<sc-if value="{{taskMode}}" hint-placeholder-val="{{ false }}">
+<div style="flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 12px 14px; border-bottom: 1px solid #2A2140">
+<button type="button" onClick="{{backToDay}}" style="flex: none; height: 40px; padding: 0 14px 0 10px; border: 1px solid #3A2D5E; border-radius: 10px; background: #15101F; color: #EAE4F7; display: flex; align-items: center; gap: 6px; font: 500 13px 'IBM Plex Sans', system-ui, sans-serif; cursor: pointer"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Back to {{backLabel}}</button>
+<span style="flex: 1 1 140px; min-width: 0; font-size: 14px; font-weight: 500; color: #EAE4F7">{{histKind}} · {{taskCount}}</span>
+<span style="display: flex; align-items: center; gap: 18px; font-size: 12px; white-space: nowrap; color: #C9C6E6">
+<span style="display: flex; align-items: center; gap: 6px">hours:<span style="min-width: 18px; padding: 2px 6px; box-sizing: border-box; text-align: center; border-radius: 6px; background: #7A4B00; border: 1px solid #D9A21B; color: #FFC83D; font-weight: 600">{{taskH}}</span></span>
+<span style="display: flex; align-items: center; gap: 6px">effective:<span style="min-width: 18px; padding: 2px 6px; box-sizing: border-box; text-align: center; border-radius: 6px; background: #7A4B00; border: 1px solid #D9A21B; color: #FFC83D; font-weight: 600">{{taskE}}</span></span>
+</span>
+</div>
+</sc-if>
+
+<div class="days-scroll">
+
+<sc-if value="{{dayMode}}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{isDayP}}" hint-placeholder-val="{{ true }}">
+<div style="padding: 16px 14px 6px">
+<div role="img" aria-label="The tracked time of this day on a 24 hour line" style="position: relative; height: 26px; border-radius: 8px; background: #15101F; overflow: hidden">
+<sc-for list="{{blocks}}" as="k" hint-placeholder-count="3">
+<div style="position: absolute; top: 0; bottom: 0; left: {{k.left}}; width: {{k.w}}; min-width: 3px; background: {{k.bg}}; border-left: 1px solid #0A0710"></div>
+</sc-for>
+</div>
+<div style="display: flex; justify-content: space-between; margin-top: 4px; font-size: 10px; color: #7F7499; font-family: 'IBM Plex Mono', ui-monospace, monospace"><sc-for list="{{dayTicks}}" as="t" hint-placeholder-count="5"><span>{{t.label}}</span></sc-for></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 14px">
+<sc-for list="{{entries}}" as="e" hint-placeholder-count="3">
+<div style="display: flex; align-items: center; gap: 10px">
+<div style="flex: none; width: 104px; display: flex; flex-direction: column; gap: 3px; font-family: 'IBM Plex Mono', ui-monospace, monospace">
+<span style="font-size: 13px; color: #EAE4F7">{{e.range}}</span>
+<span style="font-size: 12px; color: {{e.durColor}}">{{e.dur}}</span>
+<span style="font-size: 10px; line-height: 1.25; color: #9E93BD; font-family: 'IBM Plex Sans', system-ui, sans-serif">{{e.note}}</span>
+</div>
+<button type="button" aria-label="{{e.label}}" onClick="{{e.open}}" style="position: relative; overflow: hidden; flex: 1 1 0; box-sizing: border-box; min-width: 0; min-height: 64px; padding: 0; border-radius: 12px; text-align: left; cursor: pointer; background: {{e.bg}}; border: {{e.border}}; box-shadow: {{e.glow}}; color: #EAE4F7; font-family: 'IBM Plex Sans', system-ui, sans-serif">
+<span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{e.baseW}}; background: {{e.fill}}"></span>
+<span style="position: absolute; top: 0; bottom: 0; left: {{e.baseW}}; width: {{e.overW}}; background: {{e.overBg}}; border-left: {{e.overEdge}}"></span>
+<span style="position: relative; display: flex; flex-direction: column; gap: 5px; padding: 9px 12px 10px">
+<span style="display: flex; align-items: baseline; gap: 6px; min-width: 0; width: 100%; font-size: 12px; color: {{e.metaColor}}; white-space: nowrap">
+<span style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace">{{e.total}}</span>
+<span style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace; color: {{e.effColor}}; font-weight: {{e.effWeight}}">{{e.eff}}</span>
+<span style="min-width: 0; overflow: hidden; text-overflow: ellipsis">{{e.group}}</span>
+</span>
+<span style="font-size: 14px; font-weight: 500; line-height: 1.25; color: #FFFFFF; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{e.name}}</span>
+</span>
+</button>
+<sc-if value="{{e.canEdit}}" hint-placeholder-val="{{ true }}"><div style="flex: none; display: flex; align-items: center">
+<button type="button" aria-label="Edit this entry" onClick="{{e.edit}}" class="ic"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5l.7-3L10.6 3a1.4 1.4 0 012 2l-7.4 7.4-2.7 1.1z"/></svg></button>
+<button type="button" aria-label="Delete this entry" onClick="{{e.del}}" class="ic"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg></button>
+</div></sc-if>
+</div>
+</sc-for>
+<sc-if value="{{dayEmpty}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 24px 4px; font-size: 13px; color: #9E93BD">{{dayEmptyText}}</div>
+</sc-if>
+<button type="button" onClick="{{addEntry}}" style="align-self: flex-start; height: 40px; padding: 0 16px 0 12px; border-radius: 10px; border: 1px dashed #4A3C77; background: transparent; color: #B7AAD6; display: flex; align-items: center; gap: 8px; font: 500 13px 'IBM Plex Sans', system-ui, sans-serif; cursor: pointer"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add a time entry</button>
+</div>
+</sc-if>
+<sc-if value="{{isPeriod}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 16px 14px 6px">
+<div id="pplot" onMouseMove="{{pHover}}" onMouseLeave="{{pOut}}" onClick="{{pClick}}" role="img" aria-label="Every tracked entry of the period: one column per day, time of day from top to bottom" style="position: relative; height: 280px; margin-left: 46px; cursor: pointer">
+<div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 8px; background: #15101F; overflow: hidden">
+<sc-for list="{{hgrid}}" as="g" hint-placeholder-count="5">
+<div style="position: absolute; left: 0; right: 0; top: {{g.top}}; height: 1px; background: #231A3B"></div>
+</sc-for>
+<sc-for list="{{pseps}}" as="q" hint-placeholder-count="6">
+<div style="position: absolute; top: 0; bottom: 0; left: {{q.left}}; width: 1px; background: #2A2147"></div>
+</sc-for>
+<sc-for list="{{pblocks}}" as="k" hint-placeholder-count="20">
+<div style="position: absolute; left: {{k.left}}; width: {{k.w}}; top: {{k.top}}; height: {{k.h}}; min-height: 1px; background: {{k.bg}}; opacity: {{k.op}}"></div>
+</sc-for>
+</div>
+<sc-for list="{{hgrid}}" as="g" hint-placeholder-count="5">
+<span style="position: absolute; left: -46px; width: 38px; top: {{g.top}}; transform: translateY(-50%); text-align: right; font-size: 10px; color: #7F7499; font-family: 'IBM Plex Mono', ui-monospace, monospace">{{g.label}}</span>
+</sc-for>
+<div id="phl" style="display: none; position: absolute; top: 0; bottom: 0; left: 0; width: 0; box-sizing: border-box; border: 1px solid #FFFFFF; border-radius: 2px; background: rgba(255,255,255,0.12); pointer-events: none; z-index: 5"></div>
+</div>
+<div style="position: relative; height: 18px; margin: 6px 0 0 46px">
+<sc-for list="{{pticks}}" as="t" hint-placeholder-count="8">
+<span style="position: absolute; top: 0; left: {{t.left}}; transform: translateX({{t.tx}}); white-space: nowrap; font-size: 10px; color: #7F7499; font-family: 'IBM Plex Mono', ui-monospace, monospace">{{t.label}}</span>
+</sc-for>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; padding: 0 14px 18px">
+<sc-for list="{{plist}}" as="h" hint-placeholder-count="8">
+<div style="display: flex; flex-direction: column">
+<sc-if value="{{h.isHead}}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{h.open}}" style="margin-top: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 4px; border: 0; border-bottom: 1px solid #2A2140; background: transparent; color: #EAE4F7; text-align: left; cursor: pointer; font: 500 13px 'IBM Plex Sans', system-ui, sans-serif"><span>{{h.label}}</span><span style="font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; color: #B7AAD6">{{h.total}}</span></button>
+</sc-if>
+<sc-if value="{{h.isRow}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 10px; padding: 0 0 0 4px; font-family: 'IBM Plex Mono', ui-monospace, monospace">
+<span style="flex: none; width: 104px; font-size: 13px; color: #EAE4F7">{{h.range}}</span>
+<span style="flex: none; min-width: 64px; font-size: 12px; color: {{h.durColor}}">{{h.dur}}</span>
+<span style="flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12px 'IBM Plex Sans', system-ui, sans-serif; color: #B7AAD6">{{h.who}}</span>
+<span style="flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 10px 'IBM Plex Sans', system-ui, sans-serif; color: #9E93BD">{{h.note}}</span>
+<sc-if value="{{h.canEdit}}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="Edit this entry" onClick="{{h.edit}}" class="ic"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5l.7-3L10.6 3a1.4 1.4 0 012 2l-7.4 7.4-2.7 1.1z"/></svg></button>
+<button type="button" aria-label="Delete this entry" onClick="{{h.del}}" class="ic"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg></button></sc-if>
+</div>
+</sc-if>
+</div>
+</sc-for>
+<sc-if value="{{periodEmpty}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 24px 4px; font-size: 13px; color: #9E93BD">No time tracked in this period</div>
+</sc-if>
+</div>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{taskMode}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 4px; padding: 14px">
+<div style="position: relative; display: flex; overflow: hidden; border-radius: 12px; background: {{tc.bg}}; border: {{tc.border}}; box-shadow: {{tc.glow}}">
+<span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{tc.baseW}}; background: {{tc.fill}}"></span>
+<span style="position: absolute; top: 0; bottom: 0; left: {{tc.baseW}}; width: {{tc.overW}}; background: {{tc.overBg}}; border-left: {{tc.overEdge}}"></span>
+<button type="button" aria-label="{{tc.label}}" onClick="{{tc.noop}}" style="position: relative; flex: 1 1 0; box-sizing: border-box; min-width: 0; min-height: 64px; padding: 0; border: 0; background: transparent; text-align: left; cursor: default; color: #EAE4F7; font-family: 'IBM Plex Sans', system-ui, sans-serif">
+<span style="display: flex; flex-direction: column; gap: 5px; padding: 9px 76px 10px 12px">
+<span style="display: flex; align-items: baseline; gap: 6px; min-width: 0; width: 100%; font-size: 12px; color: {{tc.metaColor}}; white-space: nowrap">
+<span data-live="" style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace">{{tc.time}}</span>
+<span style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace">{{tc.date}}</span>
+<span style="flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace; color: {{tc.effColor}}; font-weight: {{tc.effWeight}}">{{tc.eff}}</span>
+<span style="min-width: 0; overflow: hidden; text-overflow: ellipsis">{{tc.group}}</span>
+</span>
+<span style="font-size: 14px; font-weight: 500; line-height: 1.25; color: #FFFFFF; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{tc.name}}</span>
+</span>
+</button>
+<span style="position: absolute; top: 6px; right: 6px; display: flex; gap: 4px">
+<button type="button" aria-label="{{tc.editLabel}}" onClick="{{tc.edit}}" style="width: 30px; height: 30px; border: 0; border-radius: 15px; background: rgba(255,255,255,0.07); color: #CFC6E8; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5l.7-3L10.6 3a1.4 1.4 0 012 2l-7.4 7.4-2.7 1.1z"/></svg></button>
+<sc-if value="{{tc.canPlay}}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="{{tc.playLabel}}" onClick="{{tc.play}}" style="width: 30px; height: 30px; border: 0; border-radius: 15px; background: rgba(255,255,255,0.07); color: {{tc.playColor}}; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="{{tc.playPath}}"/></svg></button></sc-if>
+</span>
+</div>
+<sc-for list="{{hist}}" as="h" hint-placeholder-count="6">
+<div style="display: flex; flex-direction: column">
+<sc-if value="{{h.isHead}}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{h.open}}" style="margin-top: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 4px; border: 0; border-bottom: 1px solid #2A2140; background: transparent; color: #EAE4F7; text-align: left; cursor: pointer; font: 500 13px 'IBM Plex Sans', system-ui, sans-serif"><span>{{h.label}}</span><span style="font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; color: #B7AAD6">{{h.total}}</span></button>
+</sc-if>
+<sc-if value="{{h.isRow}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 10px; padding: 0 0 0 4px; font-family: 'IBM Plex Mono', ui-monospace, monospace">
+<span style="flex: none; width: 104px; font-size: 13px; color: #EAE4F7">{{h.range}}</span>
+<span style="flex: none; min-width: 64px; font-size: 12px; color: {{h.durColor}}">{{h.dur}}</span>
+<span style="flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12px 'IBM Plex Sans', system-ui, sans-serif; color: #B7AAD6">{{h.who}}</span>
+<span style="flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 10px 'IBM Plex Sans', system-ui, sans-serif; color: #9E93BD">{{h.note}}</span>
+<sc-if value="{{h.canEdit}}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="Edit this entry" onClick="{{h.edit}}" class="ic"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5l.7-3L10.6 3a1.4 1.4 0 012 2l-7.4 7.4-2.7 1.1z"/></svg></button>
+<button type="button" aria-label="Delete this entry" onClick="{{h.del}}" class="ic"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg></button></sc-if>
+</div>
+</sc-if>
+</div>
+</sc-for>
+<sc-if value="{{histEmpty}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 24px 4px; font-size: 13px; color: #9E93BD">No time tracked here yet</div>
+</sc-if>
+</div>
+</sc-if>
+
+</div>
+</div>
+</div>
+
+
+<!-- settings -->
+<div class="pane-settings">
+<div class="days-scroll" style="border: 1.5px solid #5B4A9A; border-radius: 14px; background: #0A0710; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+
+<div class="sec">
+<h3>Time</h3>
+<label class="fl">Home time zone<select id="s-home" class="in" onChange="{{onHome}}"><sc-for list="{{homeOpts}}" as="o" hint-placeholder-count="2"><option value="{{o.v}}">{{o.l}}</option></sc-for></select></label>
+<div style="font-size: 12px; line-height: 1.5; color: #7F7499">Decides what today is. Every entry keeps the zone it was tracked in, so durations stay right across daylight saving changes, and entries from another zone get a small note. This device is in {{thisDevice}}.</div>
+<label class="fl">A day starts at<select id="s-start" class="in" onChange="{{onDayStart}}"><option value="0">00:00 (midnight)</option><option value="1">01:00</option><option value="2">02:00</option><option value="3">03:00</option><option value="4">04:00</option><option value="5">05:00</option><option value="6">06:00</option></select></label>
+<div style="font-size: 12px; line-height: 1.5; color: #7F7499">With 04:00, work after midnight still counts for the day before, and entries are split at 04:00 instead of midnight.</div>
+<div style="display: flex; gap: 10px; flex-wrap: wrap">
+<label class="fl" style="flex: 1 1 150px">Timeline starts<input id="s-from" class="in" type="date" onChange="{{onFrom}}"></label>
+<label class="fl" style="flex: 1 1 150px">Timeline ends<input id="s-to" class="in" type="date" onChange="{{onTo}}"></label>
+</div>
+<div style="font-size: 12px; line-height: 1.5; color: {{rangeNoteColor}}">{{rangeNote}}</div>
+</div>
+
+<div class="sec">
+<h3>Minimap</h3>
+<label class="fl">Brightness is based on<select id="s-metric" class="in" onChange="{{onMetric}}"><option value="effective">Effective hours</option><option value="hours">Tracked hours</option></select></label>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div role="img" aria-label="How the minimap colours days from 0 hours up" style="display: flex; height: 24px; border-radius: 6px; overflow: hidden; border: 1px solid #3A2D5E"><sc-for list="{{stopPreview}}" as="q" hint-placeholder-count="60"><span style="flex: 1 1 0; background: {{q.bg}}"></span></sc-for></div>
+<div style="position: relative; height: 14px; margin: 0 12px"><sc-for list="{{stopTicks}}" as="t" hint-placeholder-count="5"><span style="position: absolute; top: 0; left: {{t.left}}; transform: translateX(-50%); white-space: nowrap; font: 400 10px 'IBM Plex Mono', ui-monospace, monospace; color: #9E93BD">{{t.label}}</span></sc-for></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{stopRows}}" as="r" hint-placeholder-count="5">
+<div style="display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; padding: 10px; border: 1px solid #2A2140; border-radius: 10px; background: #0D0A14">
+<span aria-hidden="true" style="flex: none; width: 40px; height: 40px; border-radius: 8px; background: {{r.css}}; border: 1px solid #3A2D5E"></span>
+<label class="fl" style="width: 92px">Hours<input id="{{r.idV}}" class="in" type="number" min="0" step="0.25" onChange="{{r.onV}}"></label>
+<label class="fl" style="width: 140px">Fill<select id="{{r.idK}}" class="in" onChange="{{r.onK}}"><option value="solid">Single colour</option><option value="grad">Gradient</option></select></label>
+<label class="fl">Colour<input id="{{r.idA}}" type="color" onChange="{{r.onA}}" style="width: 52px; height: 40px; padding: 2px; box-sizing: border-box; border-radius: 8px; border: 1px solid #3A2D5E; background: #0D0A14; cursor: pointer"></label>
+<sc-if value="{{r.g}}" hint-placeholder-val="{{ false }}"><label class="fl">To<input id="{{r.idB}}" type="color" onChange="{{r.onB}}" style="width: 52px; height: 40px; padding: 2px; box-sizing: border-box; border-radius: 8px; border: 1px solid #3A2D5E; background: #0D0A14; cursor: pointer"></label>
+<label class="fl" style="width: 230px">Direction<select id="{{r.idD}}" class="in" onChange="{{r.onD}}"><option value="90">→  left to right</option><option value="135">↘  top-left to bottom-right</option><option value="180">↓  top to bottom</option><option value="225">↙  top-right to bottom-left</option><option value="270">←  right to left</option><option value="315">↖  bottom-right to top-left</option><option value="0">↑  bottom to top</option><option value="45">↗  bottom-left to top-right</option></select></label></sc-if>
+<button type="button" class="ic" aria-label="{{r.delLabel}}" onClick="{{r.del}}" style="margin-left: auto; width: 40px; height: 40px"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg></button>
+</div>
+</sc-for>
+<button type="button" class="b2" onClick="{{addStop}}" style="align-self: flex-start">+ Add threshold</button>
+</div>
+<div style="font-size: 12px; line-height: 1.5; color: #7F7499">Each threshold is an amount of hours and a colour. A day between two thresholds gets a colour mixed between theirs; below the first or above the last it takes that one's colour. A gradient threshold mixes both of its colours and its direction. When the minimap shows one task or group, the hours are halved and the colours follow that group.</div>
+<button type="button" class="b2" onClick="{{resetMinimap}}" style="align-self: flex-start">Reset colours and thresholds</button>
+</div>
+
+<div class="sec">
+<h3>Effects</h3>
+<label style="display: flex; align-items: center; gap: 10px; color: #EAE4F7; font-size: 14px; cursor: pointer"><input id="s-fxover" type="checkbox" onChange="{{onFxOver}}" style="width: 18px; height: 18px; accent-color: #7B4BE0">Highlight efficiency above 100% (striped band, glow and a ▲ mark)</label>
+<label style="display: flex; align-items: center; gap: 10px; color: #EAE4F7; font-size: 14px; cursor: pointer"><input id="s-fxtoday" type="checkbox" onChange="{{onFxToday}}" style="width: 18px; height: 18px; accent-color: #7B4BE0">Enlarge and outline today on the minimap</label>
+</div>
+
+<div class="sec">
+<h3>Data</h3>
+<div style="font-size: 13px; line-height: 1.5; color: #C9C6E6">{{syncText}}</div>
+<div style="font-size: 12px; color: #7F7499">{{statsText}}</div>
+<div class="row2" style="justify-content: flex-start">
+<button type="button" class="b2" onClick="{{doExport}}">Export entries (CSV)</button>
+<label class="b2" style="display: flex; align-items: center; cursor: pointer">Import entries (CSV)<input type="file" accept=".csv,text/csv" onChange="{{doImport}}" style="display: none"></label>
+<button type="button" class="b2" onClick="{{doSample}}">Load sample data</button>
+<button type="button" class="b2" onClick="{{doErase}}" style="color: #FF9AA8; border-color: #6B2434; background: {{eraseBg}}">{{eraseLabel}}</button>
+</div>
+<div style="font-size: 12px; line-height: 1.5; color: #7F7499">Import reads the columns Task, Group (with sub-groups separated by " / "), Start, End and Time zone. Anything that is missing is created.</div>
+</div>
+
+</div>
+</div>
+</div>
+
+<sc-if value="{{errOn}}" hint-placeholder-val="{{ false }}">
+<div role="alert" style="position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 95; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 12px; background: #4A1420; border: 1px solid #A8344A; color: #FFD9DF; font: 500 13px 'IBM Plex Sans', system-ui, sans-serif"><span>{{err}}</span><button type="button" onClick="{{dismissErr}}" aria-label="Dismiss" style="flex: none; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: #FFD9DF; cursor: pointer">×</button></div>
+</sc-if>
+<sc-if value="{{toastOn}}" hint-placeholder-val="{{ false }}">
+<div role="status" style="position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 70; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 16px; border-radius: 12px; background: #2A2147; border: 1px solid #5B4A9A; color: #EAE4F7; font: 500 13px 'IBM Plex Sans', system-ui, sans-serif; box-shadow: 0 8px 24px rgba(0,0,0,0.5)"><span>{{toastLabel}}</span>
+<sc-if value="{{toastUndo}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{undoToast}}" style="flex: none; height: 32px; padding: 0 12px; border-radius: 8px; border: 0; background: #5B34B8; color: #FFFFFF; font: 600 12px 'IBM Plex Sans', system-ui, sans-serif; cursor: pointer">Undo</button></sc-if>
+<button type="button" onClick="{{hideToast}}" aria-label="Dismiss" style="flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: #B7AAD6; cursor: pointer">×</button></div>
+</sc-if>
+<sc-if value="{{loading}}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 90; background: #0D0A14; display: flex; align-items: center; justify-content: center; color: #9E93BD; font: 500 14px 'IBM Plex Sans', system-ui, sans-serif">Loading your data…</div>
+</sc-if>
+<sc-if value="{{dlgOn}}" hint-placeholder-val="{{ false }}">
+<div class="ov" onClick="{{dlgClose}}" role="dialog" aria-modal="true" aria-label="{{dlgTitle}}">
+<div class="dlg" onClick="{{dlgStop}}">
+<div class="row2"><span style="font: 600 16px 'IBM Plex Sans', system-ui, sans-serif">{{dlgTitle}}</span><button type="button" class="ic" aria-label="Close" onClick="{{dlgClose}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+
+<sc-if value="{{dTask}}" hint-placeholder-val="{{ false }}">
+<label class="fl">Task<input id="f-name" class="in" type="text" maxlength="200" placeholder="What has to be done"></label>
+<div class="fl">Group (pick a folder)<div style="max-height: 220px; overflow-y: auto; border: 1px solid #3A2D5E; border-radius: 10px; background: #0D0A14; padding: 4px">
+<sc-for list="{{treeRows}}" as="r" hint-placeholder-count="6">
+<div style="display: flex; align-items: center; border-radius: 8px; background: {{r.bg}}; padding-left: {{r.pad}}px">
+<sc-if value="{{r.hasKids}}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Open or close the folder" onClick="{{r.toggle}}" style="flex: none; width: 24px; height: 34px; border: 0; background: transparent; color: #9E93BD; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform: {{r.arrow}}"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg></button></sc-if>
+<sc-if value="{{r.noKids}}" hint-placeholder-val="{{ false }}"><span style="flex: none; width: 24px"></span></sc-if>
+<button type="button" onClick="{{r.pick}}" style="flex: 1 1 0; min-width: 0; height: 34px; border: 0; background: transparent; color: {{r.color}}; text-align: left; padding: 0 8px 0 0; cursor: pointer; display: flex; align-items: center; gap: 8px; font: 500 13px 'IBM Plex Sans', system-ui, sans-serif"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="{{r.icon}}"/></svg><span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{r.label}}</span></button>
+</div>
+</sc-for>
+</div></div>
+<sc-if value="{{noGroupsHint}}" hint-placeholder-val="{{ false }}"><div style="font-size: 12px; color: #FFC83D">There is no group that can hold tasks yet. Close this and press + Group first.</div></sc-if>
+<div style="display: flex; gap: 12px; align-items: flex-end">
+<label class="fl" style="flex: 1 1 0">Efficiency %<input id="f-eff" class="in" type="number" min="0" max="999" step="1"></label>
+<label style="flex: 1 1 0; display: flex; align-items: center; gap: 8px; height: 40px; color: #EAE4F7; font-size: 14px; cursor: pointer"><input id="f-done" type="checkbox" style="width: 18px; height: 18px; accent-color: #7B4BE0">Done</label>
+</div>
+<div style="font-size: 12px; color: #7F7499">Efficiency is how productive the time on this task was. 100% is normal, more than 100% counts extra.</div>
+</sc-if>
+
+<sc-if value="{{dGroup}}" hint-placeholder-val="{{ false }}">
+<label class="fl">Group name<input id="f-name" class="in" type="text" maxlength="200" placeholder="Name of the group"></label>
+<div class="fl">Inside (pick a folder)<div style="max-height: 220px; overflow-y: auto; border: 1px solid #3A2D5E; border-radius: 10px; background: #0D0A14; padding: 4px">
+<sc-for list="{{treeRows}}" as="r" hint-placeholder-count="6">
+<div style="display: flex; align-items: center; border-radius: 8px; background: {{r.bg}}; padding-left: {{r.pad}}px">
+<sc-if value="{{r.hasKids}}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Open or close the folder" onClick="{{r.toggle}}" style="flex: none; width: 24px; height: 34px; border: 0; background: transparent; color: #9E93BD; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform: {{r.arrow}}"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg></button></sc-if>
+<sc-if value="{{r.noKids}}" hint-placeholder-val="{{ false }}"><span style="flex: none; width: 24px"></span></sc-if>
+<button type="button" onClick="{{r.pick}}" style="flex: 1 1 0; min-width: 0; height: 34px; border: 0; background: transparent; color: {{r.color}}; text-align: left; padding: 0 8px 0 0; cursor: pointer; display: flex; align-items: center; gap: 8px; font: 500 13px 'IBM Plex Sans', system-ui, sans-serif"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="{{r.icon}}"/></svg><span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{r.label}}</span></button>
+</div>
+</sc-for>
+</div></div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<sc-if value="{{canAddTask}}" hint-placeholder-val="{{ false }}"><button type="button" class="b2" onClick="{{addTaskHere}}">Add a task here</button></sc-if>
+<sc-if value="{{canAddSub}}" hint-placeholder-val="{{ false }}"><button type="button" class="b2" onClick="{{addSubHere}}">Add a group inside</button></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{dEntry}}" hint-placeholder-val="{{ false }}">
+<label class="fl">Task<select id="f-task" class="in"><sc-for list="{{taskOpts}}" as="o" hint-placeholder-count="2"><option value="{{o.v}}">{{o.l}}</option></sc-for></select></label>
+<div style="display: flex; gap: 10px; flex-wrap: wrap">
+<label class="fl" style="flex: 2 1 150px">Day<input id="f-date" class="in" type="date" min="{{rangeMin}}" max="{{rangeMax}}"></label>
+<label class="fl" style="flex: 1 1 100px">Start<input id="f-start" class="in" type="time"></label>
+<label class="fl" style="flex: 1 1 100px">End<input id="f-end" class="in" type="time"></label>
+</div>
+<label class="fl">Time zone of the entry<select id="f-tz" class="in"><sc-for list="{{tzOpts}}" as="o" hint-placeholder-count="2"><option value="{{o.v}}">{{o.l}}</option></sc-for></select></label>
+<div style="font-size: 12px; color: #7F7499">Times are in that zone. If the end is earlier than the start, the entry runs past midnight and is split into one entry per day.</div>
+</sc-if>
+
+<sc-if value="{{dlgErrOn}}" hint-placeholder-val="{{ false }}"><div role="alert" style="font-size: 13px; color: #FF9AA8">{{dlgErr}}</div></sc-if>
+<sc-if value="{{armOn}}" hint-placeholder-val="{{ false }}"><div style="font-size: 13px; color: #FFC83D">{{armNote}}</div></sc-if>
+<div class="row2" style="justify-content: flex-end">
+<sc-if value="{{canDelete}}" hint-placeholder-val="{{ false }}"><button type="button" class="b2" onClick="{{dlgDelete}}" style="margin-right: auto; color: #FF9AA8; border-color: #6B2434; background: {{delBg}}">{{delLabel}}</button></sc-if>
+<button type="button" class="b2" onClick="{{dlgClose}}">Cancel</button>
+<button type="button" class="b1" onClick="{{dlgSave}}">Save</button>
+</div>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1000}}' src="js/app.js?v=1"></script>
+<script src="js/host-shim.js?v=1"></script>
+<script src="js/loader.js?v=1"></script>
+<script src="js/dc-runtime.js?v=1"></script>
+</body>
+</html>
