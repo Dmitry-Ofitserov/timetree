@@ -18,7 +18,7 @@ js/loader.js        bootstrap: injects js/app.js into the runtime
 js/host-shim.js     data storage (localStorage) + CSV download support
 ```
 
-`js/loader.js` fetches `js/app.js` and feeds it to the runtime, so edit **`js/app.js`**, never `index.html`'s script block. `js/host-shim.js` replaces the Claude-artifact host services: `claude.use('db')` saves to your browser's localStorage, `claude.use('downloads')` saves CSV files.
+`js/loader.js` fetches `js/app.js` and feeds it to the runtime, so edit **`js/app.js`**, never `index.html`'s script block. `js/host-shim.js` replaces the Claude-artifact host services: `claude.use('db')` is Firestore when signed in (config in `js/00-config.js`, same `japanese-library` Firebase project as the Anime Sentence Library) and localStorage otherwise; `claude.use('downloads')` saves CSV files.
 
 ## Publishing an update
 
@@ -47,7 +47,9 @@ then open http://localhost:8631 . Note: the local preview and the live site keep
 
 ## Where your data lives
 
-- Data is saved in the **browser's localStorage** on the device you use, per browser (Chrome ≠ Edge ≠ Firefox). Nothing is sent anywhere; there is no cross-device sync.
-- Back up / move your data with **Settings → Export CSV** (writes `timetree-entries.csv`) and **Settings → Import CSV** on the other device/browser.
-- Clearing site data in the browser, or using incognito mode, erases what was tracked there.
-- If you ever want true cross-device sync, the free (no card) path is Firebase Firestore on the Spark plan: swap the `db` implementation in `js/host-shim.js`.
+- **Signed out ("Continue on this device only"):** data is saved in the browser's localStorage on that device+browser only (Chrome ≠ Edge ≠ Firefox). A badge at the bottom-left shows this state.
+- **Signed in (email + password, same account as the Anime Sentence Library):** data syncs through Firebase Firestore (free Spark plan, no card) and follows you to every device you sign in on. Each account can only reach its own data (`users/<uid>/tt-…`, enforced by the project's Firestore security rules).
+- On first sign-in, whatever was already tracked on that device is uploaded to your account automatically.
+- The sign-in card appears once per browser until you sign in or choose "Continue on this device only"; the bottom-left badge reopens it, and double-clicking the badge while signed in signs you out.
+- Back up / move without an account using **Settings → Export CSV** (`timetree-entries.csv`) and **Settings → Import CSV**.
+- Free-tier limits of the shared Firebase project (1 GiB stored, generous daily reads/writes) cover both apps for years of personal use.
