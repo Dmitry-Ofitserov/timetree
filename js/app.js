@@ -2518,7 +2518,7 @@ class Component extends DCLogic {
       onFxToday: (e) => this.setCfg({ fxToday: !!(e && e.target && e.target.checked) }, null),
       resetMinimap: () => { this.stopPend = {}; this.setCfg({ stops: DEFAULTS.stops }, null); },
       thisDevice: this.browserTz().replace(/_/g, ' '),
-      syncText: this.offline ? 'Not syncing: this view has no database, so your changes are lost when you leave.' : 'Saved on this device: your data is kept in this browser between visits (open the same site there to get it back).',
+      syncText: this.offline ? 'Not syncing: this view has no database, so your changes are lost when you leave.' : (window.__TT_SYNC === 'cloud' ? 'Synced: your account keeps every device you sign in on up to date.' : 'Saved on this device: your data is kept in this browser between visits.'),
       statsText: nTasks + (nTasks === 1 ? ' task' : ' tasks') + ', ' + nEntries + (nEntries === 1 ? ' time entry' : ' time entries'),
       doExport: () => this.exportCsv(),
       doImport: (e) => this.importCsv(e),
