@@ -2337,6 +2337,8 @@ class Component extends DCLogic {
       return zs.map((z) => ({ v: z, l: this.tzLabel(z) }));
     })();
     const nTasks = Object.keys(TKS).length, nEntries = this.allEntries().length;
+    const viewerLock = !this.offline && window.__TT_SYNC === 'viewer';
+    const viewerWarn = () => this.showToast('This board belongs to ' + (window.__TT_VIEW_EMAIL || 'another user') + ' — sign in to get your own board first', true);
     const loading = !this.ready;
     const toast = st.toast || null;
     const dayMin = rawSel.reduce((a, x) => a + x.dur, 0);
@@ -2518,12 +2520,12 @@ class Component extends DCLogic {
       onFxToday: (e) => this.setCfg({ fxToday: !!(e && e.target && e.target.checked) }, null),
       resetMinimap: () => { this.stopPend = {}; this.setCfg({ stops: DEFAULTS.stops }, null); },
       thisDevice: this.browserTz().replace(/_/g, ' '),
-      syncText: this.offline ? 'Not syncing: this view has no database, so your changes are lost when you leave.' : (window.__TT_SYNC === 'cloud' ? 'Synced: your account keeps every device you sign in on up to date.' : 'Saved on this device: your data is kept in this browser between visits.'),
+      syncText: this.offline ? 'Not syncing: this view has no database, so your changes are lost when you leave.' : (window.__TT_SYNC === 'cloud' ? 'Synced: your account keeps every device you sign in on up to date.' : window.__TT_SYNC === 'viewer' ? 'You are viewing the progress of ' + (window.__TT_VIEW_EMAIL || 'another user') + '. Everything you see is their tracked time; your own changes stay on this device only. Sign in to get your own synced space.' : 'Saved on this device: your data is kept in this browser between visits.'),
       statsText: nTasks + (nTasks === 1 ? ' task' : ' tasks') + ', ' + nEntries + (nEntries === 1 ? ' time entry' : ' time entries'),
       doExport: () => this.exportCsv(),
-      doImport: (e) => this.importCsv(e),
-      doSample: () => this.loadSample(),
-      doErase: () => this.eraseAll(),
+      doImport: (e) => { if (viewerLock) { viewerWarn(); return; } this.importCsv(e); },
+      doSample: () => { if (viewerLock) { viewerWarn(); return; } this.loadSample(); },
+      doErase: () => { if (viewerLock) { viewerWarn(); return; } this.eraseAll(); },
       eraseLabel: st.eraseArm ? 'Click again to erase everything' : 'Erase all data',
       eraseBg: st.eraseArm ? '#8A1F2D' : 'transparent'
     };

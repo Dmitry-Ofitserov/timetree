@@ -11,3 +11,8 @@ var FIREBASE_CONFIG = {
   messagingSenderId: '901822926734',
   appId: '1:901822926734:web:8edfd2e65dd510ef1ddedf'
 };
+
+/* Signed-out visitors watch this account's published board. Every account that
+   signs in is published automatically (public/<uid> in Firestore); this picks
+   which one the app shows them. Empty string = show the first published one. */
+var TIMETREE_PUBLIC_EMAIL = 'oficerov58@gmail.com';

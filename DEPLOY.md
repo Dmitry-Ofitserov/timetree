@@ -47,9 +47,28 @@ then open http://localhost:8631 . Note: the local preview and the live site keep
 
 ## Where your data lives
 
-- **Signed out ("Continue on this device only"):** data is saved in the browser's localStorage on that device+browser only (Chrome ≠ Edge ≠ Firefox). A badge at the bottom-left shows this state.
-- **Signed in (email + password, same account as the Anime Sentence Library):** data syncs through Firebase Firestore (free Spark plan, no card) and follows you to every device you sign in on. Each account can only reach its own data (`users/<uid>/tt-…`, enforced by the project's Firestore security rules).
-- On first sign-in, whatever was already tracked on that device is uploaded to your account automatically.
-- The sign-in card appears once per browser until you sign in or choose "Continue on this device only"; the bottom-left badge reopens it, and double-clicking the badge while signed in signs you out.
-- Back up / move without an account using **Settings → Export CSV** (`timetree-entries.csv`) and **Settings → Import CSV**.
+- **Signed out (spectator):** the page opens straight onto the published board (see below) — no sign-in card. Spectators see everything in real time (Firestore pushes updates, a started timer appears on their screen within a second or two). Their own edits are kept in that browser's localStorage only, merged privately with the shared board; the amber badge at the bottom-left reopens the sign-in card.
+- **Signed in (email + password, same account as the Anime Sentence Library):** data syncs through Firebase Firestore (free Spark plan, no card) and follows you to every device you sign in on. Each account can only write its own data (`users/<uid>/tt-…`, enforced by the project's Firestore security rules).
+- **Publishing:** every account that signs in writes one `public/<uid>` document, which the Firestore rules turn into "anyone may read this account's board". That is the whole opt-in — sign in once and your board is watchable.
+- `js/00-config.js` → `TIMETREE_PUBLIC_EMAIL` decides which published account signed-out visitors see (currently `oficerov58@gmail.com`). Leave `''` to show the first published board instead.
+- On first sign-in, whatever was already tracked on that device is uploaded to your account automatically (entries already belonging to the watched account are not copied).
+- Double-clicking the badge while signed in signs you out; after sign-out the page returns to the spectator view.
+- Back up / move without an account using **Settings → Export CSV** (`timetree-entries.csv`) and **Settings → Import CSV**. While spectating, Import / Load sample / Erase are blocked so nothing mixes into the shared board.
 - Free-tier limits of the shared Firebase project (1 GiB stored, generous daily reads/writes) cover both apps for years of personal use.
+
+## Firestore rules for the public board
+
+In the Firebase console (console.firebase.google.com → **japanese-library** → Firestore Database → Rules), these two blocks sit inside `match /databases/{database}/documents { … }` next to the existing `users/{uid}` rule. They are additive — remove the `public/` block to stop all spectating.
+
+```
+match /public/{pubId} {
+  allow read: if true;
+  allow write: if request.auth != null && request.auth.uid == pubId;
+}
+match /users/{uid}/tt-{col}/{document=**} {
+  allow read: if exists(/databases/$(database)/documents/public/$(uid));
+  allow write: if request.auth != null && request.auth.uid == uid;
+}
+```
+
+The first block holds the publish markers (anyone may read them; an account may only write its own). The second opens read-only access to a `tt-` subtree exactly when its marker exists — only Timetree data, never the Anime Sentence Library's. Writes always stay owner-only. If the rules are not published yet, the site quietly falls back to "saving on this device only" for signed-out visitors, so deploying the app first is safe.

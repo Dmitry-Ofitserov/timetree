@@ -2,13 +2,21 @@
 // this app expects.
 // db: when signed in, Firestore in the shared firebase-library project, nested
 //     under users/<uid>/tt-* so each account only reaches its own data and the
-//     Anime Sentence Library's collections are never touched. Without sign-in,
-//     localStorage on this device only.
+//     Anime Sentence Library's collections are never touched. Signing in also
+//     writes public/<uid>, which the Firestore rules turn into "anyone may read
+//     this account's tt- data".
+//     Signed out, the page opens on the published boards: the account named in
+//     TIMETREE_PUBLIC_EMAIL (js/00-config.js) is watched read-only and merged
+//     with a private overlay in localStorage, so a visitor's own edits stay on
+//     their device. If nothing is published yet, it falls back to this-device
+//     only, exactly like the old behaviour.
 // downloads: <a download> CSV save.
 (function () {
   'use strict';
 
-  var PREFIX = 'timetree/';
+  var PREFIX = 'timetree/'; // visitor overlay / plain local storage
+  var DEL_PREFIX = 'timetree-del/'; // visitor: a whole doc hidden from the shared board
+  var ENT_DEL_PREFIX = 'timetree-ent-del/'; // visitor: one entry hidden inside a month doc
   var listeners = [];
 
   /* ---------- styles for the sign-in card and the sync badge ---------- */
@@ -27,7 +35,8 @@
     '.authbtns .btn:disabled{opacity:.55;cursor:default}' +
     '.authskip{margin-top:12px;background:none;border:none;color:#9E93BD;text-decoration:underline;cursor:pointer;font:inherit;font-size:12.5px;padding:0}' +
     '.syncbadge{position:fixed;bottom:8px;left:10px;z-index:98;font:500 11px \'IBM Plex Sans\',system-ui,sans-serif;color:#8FD694;opacity:.85;pointer-events:none;white-space:nowrap}' +
-    '.syncbadge.off{color:#9E93BD;pointer-events:auto;cursor:pointer;text-decoration:underline dotted}';
+    '.syncbadge.off{color:#9E93BD;pointer-events:auto;cursor:pointer;text-decoration:underline dotted}' +
+    '.syncbadge.view{color:#FFC83D}';
   document.head.appendChild(css);
 
   /* ---------- device-local store (localStorage) ---------- */
@@ -65,8 +74,14 @@
   }
 
   window.addEventListener('storage', function (ev) {
-    if (!ev.key || ev.key.indexOf(PREFIX) !== 0) return;
-    emitLocal(ev.key.slice(PREFIX.length).split('/')[0]);
+    if (!ev.key) return;
+    if (viewerStore && (ev.key.indexOf(PREFIX) === 0 || ev.key.indexOf(DEL_PREFIX) === 0)) {
+      viewerStore.emit(ev.key.slice(PREFIX.length).split('/')[0]);
+    } else if (viewerStore && ev.key.indexOf(ENT_DEL_PREFIX) === 0) {
+      viewerStore.emit('months');
+    } else if (ev.key.indexOf(PREFIX) === 0) {
+      emitLocal(ev.key.slice(PREFIX.length).split('/')[0]);
+    }
   });
 
   var localDb = {
@@ -105,6 +120,7 @@
   /* ---------- cloud store: Firestore under users/<uid>/tt-* ---------- */
   var COLLECTIONS = ['groups', 'tasks', 'months', 'settings', 'timer'];
   var cloud = null; // { fs, auth, uid, email }
+  var viewerStore = null; // signed-out watcher of the published boards
 
   function fsStore(fs, uid) {
     return {
@@ -113,16 +129,218 @@
     };
   }
 
+  function sameDoc(a, b) {
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+    var ka = Object.keys(a), kb = Object.keys(b);
+    if (ka.length !== kb.length) return false;
+    return ka.every(function (k) { return JSON.stringify(a[k]) === JSON.stringify(b[k]); });
+  }
+
   function migrateLocalToCloud(fs, uid) {
     var cloudDb = fsStore(fs, uid);
+    // when the visitor was watching a published board, upload only what is
+    // really theirs: entries that came from the watched account are left out
+    var seen = (viewerStore && viewerStore.liveCloud()) || null;
     return Promise.all(COLLECTIONS.map(function (col) {
       return Promise.all(readCol(col).map(function (d) {
+        var data = d.data;
+        var cd = seen && seen[col] && seen[col][d.id];
+        if (cd) {
+          if (col === 'months') {
+            var owned = {};
+            ((cd && cd.l) || []).forEach(function (e) { owned[e.id] = true; });
+            var mine = ((data && data.l) || []).filter(function (e) { return !owned[e.id]; });
+            if (!mine.length) return;
+            data = { l: mine };
+          } else if (sameDoc(cd, data)) return;
+        }
         return cloudDb.collection(col).doc(d.id).get().then(function (snap) {
           if (snap.exists) return;
-          return cloudDb.collection(col).doc(d.id).set(d.data);
+          return cloudDb.collection(col).doc(d.id).set(data);
         }).catch(function () {});
       }));
     }));
+  }
+
+  // every signed-in account is published once: public/<uid> = { email, updated },
+  // which the rules turn into "the whole world may read users/<uid>/tt-*"
+  function publish(fs, u) {
+    try {
+      fs.collection('public').doc(u.uid).set({ email: u.email || '', updated: Date.now() }).catch(function () {});
+    } catch (e) {}
+  }
+
+  /* ---------- signed-out visitor: watch the published boards ---------- */
+  // The published account is read straight from Firestore (real-time), and a
+  // visitor's own writes go to a private localStorage overlay. Months docs are
+  // merged entry-by-entry so both sides of one month show up; hiding a shared
+  // entry or doc is remembered with tombstone keys so it stays hidden.
+  var VIEW_EMAIL = (window.FIREBASE_CONFIG && window.TIMETREE_PUBLIC_EMAIL) || '';
+  var VIEWER_PROBE_MS = 6000;
+
+  function makeViewer(fs) {
+    var live = false; // cloud listeners attached
+    var dead = false; // gave up: this device only
+    var cloudDocs = {}; // col -> { id: data }
+    var vlisteners = [];
+
+    function forEachKey(pre, fn) {
+      try {
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i);
+          if (k && k.indexOf(pre) === 0) fn(k);
+        }
+      } catch (e) {}
+    }
+    function docTombs(col) {
+      var out = {}, pre = DEL_PREFIX + col + '/';
+      forEachKey(pre, function (k) { out[k.slice(pre.length)] = true; });
+      return out;
+    }
+    function entTombs() {
+      var out = {};
+      forEachKey(ENT_DEL_PREFIX, function (k) { out[k.slice(ENT_DEL_PREFIX.length)] = true; });
+      return out;
+    }
+    function tombEnt(id) { try { localStorage.setItem(ENT_DEL_PREFIX + id, '1'); } catch (e) {} }
+    function untombEnt(id) { try { localStorage.removeItem(ENT_DEL_PREFIX + id); } catch (e) {} }
+    function tombDoc(col, id) { try { localStorage.setItem(DEL_PREFIX + col + '/' + id, '1'); } catch (e) {} }
+    function untombDoc(col, id) { try { localStorage.removeItem(DEL_PREFIX + col + '/' + id); } catch (e) {} }
+
+    function mergedCol(col) {
+      var cd = cloudDocs[col] || {};
+      var tombs = docTombs(col);
+      var over = {};
+      readCol(col).forEach(function (d) { over[d.id] = d.data; });
+      var ids = {};
+      Object.keys(cd).forEach(function (id) { if (!tombs[id]) ids[id] = 1; });
+      Object.keys(over).forEach(function (id) { ids[id] = 1; });
+      var et = col === 'months' ? entTombs() : null;
+      return Object.keys(ids).map(function (id) {
+        var data;
+        if (col === 'months') {
+          var by = {};
+          ((cd[id] && cd[id].l) || []).forEach(function (e) { by[e.id] = e; });
+          ((over[id] && over[id].l) || []).forEach(function (e) { by[e.id] = e; });
+          data = { l: Object.keys(by).map(function (k) { return by[k]; }).filter(function (e) { return !et[e.id]; }) };
+        } else {
+          data = over[id] !== undefined ? over[id] : cd[id];
+        }
+        return { id: id, data: data };
+      });
+    }
+
+    // a saved month doc replaces what was visible there; whatever disappeared
+    // was deleted on purpose and stays hidden, whatever came back is restored
+    function noteDeletions(col, id, nextData) {
+      if (col !== 'months') return;
+      var prev = mergedCol(col).filter(function (d) { return d.id === id; })[0];
+      var now = {};
+      ((nextData && nextData.l) || []).forEach(function (e) { now[e.id] = true; });
+      (((prev && prev.data) && prev.data.l) || []).forEach(function (e) { if (!now[e.id]) tombEnt(e.id); });
+      Object.keys(now).forEach(untombEnt);
+    }
+
+    function deliver(col) {
+      var snap = snapOf(mergedCol(col));
+      vlisteners.forEach(function (l) {
+        if (l.col !== col) return;
+        try { l.cb(snap); } catch (e) { if (l.errCb) l.errCb(e); }
+      });
+    }
+    function deliverAll() { COLLECTIONS.forEach(deliver); }
+
+    function degrade() {
+      if (dead || live) return;
+      dead = true;
+      if (!window.__TT_SYNC || window.__TT_SYNC === 'viewer') window.__TT_SYNC = 'local';
+      badge('saving on this device only — click to sign in', true, function () { askSignIn(); });
+      deliverAll();
+    }
+
+    function go(doc) {
+      if (dead) return;
+      live = true;
+      window.__TT_SYNC = 'viewer';
+      window.__TT_VIEW_EMAIL = doc.email || '';
+      badge('viewing ' + (doc.email || 'a published board') + ' — your edits stay on this device · click to sign in', true, function () { askSignIn(); }, 'view');
+      COLLECTIONS.forEach(function (col) {
+        try {
+          fs.collection('users/' + doc.uid + '/tt-' + col).onSnapshot(function (snap) {
+            if (!live) return;
+            var m = {};
+            snap.docs.forEach(function (d) { m[d.id] = d.data(); });
+            cloudDocs[col] = m;
+            deliver(col);
+          }, function () {
+            // lost the cloud mid-session: keep the last loaded data, stop updating
+            if (live) { live = false; badge('sync problem — showing the last loaded data', false, null, 'view'); }
+          });
+        } catch (e) { degrade(); }
+      });
+    }
+
+    var store = {
+      emit: function (col) { if (live || dead) deliver(col); },
+      liveCloud: function () { return live ? cloudDocs : null; },
+      collection: function (col) {
+        return {
+          onSnapshot: function (cb, errCb) {
+            var l = { col: col, cb: cb, errCb: errCb };
+            vlisteners.push(l);
+            if (live || dead) setTimeout(function () { if (vlisteners.indexOf(l) !== -1) deliver(col); }, 0);
+            return function () {
+              var i = vlisteners.indexOf(l);
+              if (i !== -1) vlisteners.splice(i, 1);
+            };
+          }
+        };
+      },
+      doc: function (key) {
+        return {
+          set: function (data) {
+            var i = key.indexOf('/');
+            var col = key.slice(0, i), id = key.slice(i + 1);
+            try {
+              noteDeletions(col, id, data);
+              untombDoc(col, id);
+              localStorage.setItem(PREFIX + key, JSON.stringify(data));
+            } catch (e) { return Promise.reject(e); }
+            setTimeout(function () { deliver(col); }, 0);
+            return Promise.resolve();
+          },
+          'delete': function () {
+            var i = key.indexOf('/');
+            var col = key.slice(0, i), id = key.slice(i + 1);
+            try {
+              if (col === 'months') {
+                var over = readCol(col).filter(function (d) { return d.id === id; })[0];
+                ((over && over.data && over.data.l) || []).forEach(function (e) { tombEnt(e.id); });
+              }
+              tombDoc(col, id);
+              localStorage.removeItem(PREFIX + key);
+            } catch (e) { return Promise.reject(e); }
+            setTimeout(function () { deliver(col); }, 0);
+            return Promise.resolve();
+          }
+        };
+      }
+    };
+
+    var probeT = setTimeout(degrade, VIEWER_PROBE_MS);
+    try {
+      fs.collection('public').get().then(function (qs) {
+        clearTimeout(probeT);
+        if (dead) return;
+        var docs = [];
+        qs.forEach(function (d) { var x = d.data() || {}; docs.push({ uid: d.id, email: x.email || '' }); });
+        if (!docs.length) { degrade(); return; }
+        var pick = (VIEW_EMAIL && docs.filter(function (d) { return d.email === VIEW_EMAIL; })[0]) ||
+          docs.sort(function (a, b) { return a.uid < b.uid ? -1 : 1; })[0];
+        go(pick);
+      }).catch(function () { clearTimeout(probeT); degrade(); });
+    } catch (e) { clearTimeout(probeT); degrade(); }
+    return store;
   }
 
   /* ---------- sign-in card (same mechanic as the Anime Sentence Library) ---------- */
@@ -173,7 +391,7 @@
   }
 
   /* ---------- sync badge ---------- */
-  function badge(text, clickable, onClick) {
+  function badge(text, clickable, onClick, cls) {
     var el = document.querySelector('.syncbadge');
     if (!el) {
       el = document.createElement('div');
@@ -182,6 +400,7 @@
     }
     el.textContent = text;
     el.classList.toggle('off', !!clickable);
+    el.classList.toggle('view', cls === 'view');
     el.onclick = clickable ? onClick : null;
     return el;
   }
@@ -209,7 +428,7 @@
     fb.auth.signOut().then(function () { location.reload(); });
   }
 
-  /* ---------- boot: restore a saved session, else offer the card ---------- */
+  /* ---------- boot: restore a saved session, else watch the published boards ---------- */
   function firstAuthState(auth) {
     return new Promise(function (res) {
       var un = auth.onAuthStateChanged(function (u) { un(); res(u); });
@@ -227,11 +446,13 @@
       cloudWait = firstAuthState(auth).then(function (u) {
         if (u) {
           cloud = { fs: fs, auth: auth, uid: u.uid, email: u.email };
+          publish(fs, u);
           showSignedIn();
           return u;
         }
-        // no saved session: offer the sign-in card once, like the Japanese app
-        askSignIn();
+        // no saved session: no card is pushed — the page opens on the
+        // published boards; the badge reopens the sign-in card
+        viewerStore = makeViewer(fs);
         return null;
       }).catch(function () {
         showSignedOut();
@@ -266,11 +487,12 @@
       use: function (name) {
         if (name === 'db') {
           // a restored session is awaited briefly; otherwise the app starts on
-          // this device's data while the sign-in card is up
+          // the published boards (or this device when nothing is published)
           return Promise.race([
             cloudWait.then(function (u) {
               if (u) { window.__TT_SYNC = 'cloud'; return fsStore(cloud.fs, cloud.uid); }
-              window.__TT_SYNC = 'local'; return localDb;
+              window.__TT_SYNC = window.__TT_SYNC || (viewerStore ? 'viewer' : 'local');
+              return viewerStore || localDb;
             }),
             new Promise(function (res) { setTimeout(function () { window.__TT_SYNC = window.__TT_SYNC || 'local'; res(localDb); }, 10000); })
           ]);
